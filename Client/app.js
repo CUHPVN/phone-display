@@ -306,6 +306,7 @@
   let hostAllowInput = true;
   let pendingVideoFrame = null;
   let rafScheduled = false;
+  let rafId = 0;
   let audioEnabled = true;
   let audioCtx = null;
   let audioGain = null;
@@ -524,7 +525,7 @@
         pendingVideoFrame = frame;
         if (!rafScheduled) {
           rafScheduled = true;
-          requestAnimationFrame(renderPendingVideoFrame);
+          rafId = requestAnimationFrame(renderPendingVideoFrame);
         }
       },
       error: (err) => {
@@ -544,6 +545,7 @@
 
   function renderPendingVideoFrame() {
     rafScheduled = false;
+    rafId = 0;
     const frame = pendingVideoFrame;
     pendingVideoFrame = null;
     if (!frame) return;
@@ -580,7 +582,16 @@
     }
   }
 
+  function clearDisplayCanvas() {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
   function closeDecoder() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
     if (pendingVideoFrame) {
       try { pendingVideoFrame.close(); } catch { /* ignore */ }
       pendingVideoFrame = null;
@@ -592,6 +603,7 @@
       } catch { /* ignore */ }
       decoder = null;
     }
+    clearDisplayCanvas();
   }
 
   function initAudioContext() {
@@ -720,6 +732,7 @@
     reconnectAttempts = 0;
     clearTimeout(reconnectTimer);
     clearInterval(pingTimer);
+    closeDecoder();
     btnStart.disabled = false;
     miniPill.classList.add("hidden");
     statsHud.classList.add("hidden");
