@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -44,6 +46,8 @@ public partial class MainWindow : Window
     private WinForms.ToolStripMenuItem? _trayToggleItem;
     private WinForms.ToolStripMenuItem? _trayExitItem;
     private bool _forceExit;
+    private bool _isShuttingDown;
+    private bool _shutdownComplete;
     private AppLanguage _lang = AppLanguage.Vi;
 
     // Active streaming state
@@ -51,6 +55,7 @@ public partial class MainWindow : Window
     private readonly object _audioLock = new();
     private bool _isUiInitializing = true;
     private bool _isStreaming;
+    public bool IsStreaming => _isStreaming;
     private volatile bool _videoEnabled = true;
     private volatile bool _forceNextVideoFrame = true;
     private CancellationTokenSource? _streamCts;
@@ -148,6 +153,10 @@ public partial class MainWindow : Window
         try
         {
             InitializeTrayIcon();
+            nint hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != nint.Zero)
+                ShowWindow(hwnd, SW_SHOWNORMAL);
+
             ChkStreamVideo.IsChecked = _startupConfig.EnableVideo;
             ChkStreamAudio.IsChecked = _startupConfig.EnableAudio;
             ChkAllowInput.IsChecked = _startupConfig.AllowRemoteInput;
@@ -360,10 +369,31 @@ public partial class MainWindow : Window
         _trayIcon?.ShowBalloonTip(1800, "PhoneDisplay", AppStrings.Get(_lang, "TrayBalloon"), WinForms.ToolTipIcon.Info);
     }
 
+    private const int SW_SHOWNORMAL = 1;
+    private const int SW_SHOW = 5;
+    private const int SW_RESTORE = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(nint hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(nint hWnd);
+
     private void RestoreFromTray()
     {
         Show();
-        WindowState = WindowState.Normal;
+        Visibility = Visibility.Visible;
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        nint hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != nint.Zero)
+        {
+            ShowWindow(hwnd, SW_SHOW);
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+
         Activate();
     }
 
@@ -373,6 +403,7 @@ public partial class MainWindow : Window
         Topmost = true;
         Topmost = false;
         Activate();
+        Focus();
     }
 
     private async Task ToggleStreamFromTrayAsync()
@@ -1249,14 +1280,28 @@ public partial class MainWindow : Window
         }
     }
 
+    public void ForceExitForTakeover()
+    {
+        _forceExit = true;
+        Close();
+    }
+
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_shutdownComplete)
+            return;
+
         if (!_forceExit && ChkMinimizeToTrayOnClose.IsChecked == true)
         {
             e.Cancel = true;
             HideToTray();
             return;
         }
+
+        e.Cancel = true;
+        if (_isShuttingDown)
+            return;
+        _isShuttingDown = true;
 
         _uiTimer.Stop();
         if (_isStreaming)
@@ -1272,6 +1317,9 @@ public partial class MainWindow : Window
         _adbHelper?.Dispose();
         _displayManager.Dispose();
         _lanCert?.Dispose();
+
+        _shutdownComplete = true;
+        Close();
     }
 
     private void SetControlsEnabled(bool enabled)
