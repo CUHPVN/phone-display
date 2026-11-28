@@ -38,7 +38,6 @@ public partial class MainWindow : Window
     private List<WindowInfo> _windows = new();
     private List<AudioDeviceInfo> _audioDevices = new();
     private AdbHelper? _adbHelper;
-    private X509Certificate2? _lanCert;
 
     // System Tray & Language
     private WinForms.NotifyIcon? _trayIcon;
@@ -428,8 +427,7 @@ public partial class MainWindow : Window
     {
         var lanIps = SelfSignedCertGenerator.GetLocalIPv4Addresses();
         _lastIpSignature = string.Join(",", lanIps.Select(ip => ip.ToString()).OrderBy(s => s));
-        _lanCert?.Dispose();
-        _lanCert = SelfSignedCertGenerator.LoadOrCreateCertificate(lanIps);
+        using var certCheck = SelfSignedCertGenerator.LoadOrCreateCertificate(lanIps);
 
         string lanUrl = lanIps.Count > 0
             ? $"https://{lanIps[0]}:{_httpsPort}"
@@ -846,8 +844,8 @@ public partial class MainWindow : Window
                 ? new InputInjector(selectedMonitor)
                 : new InputInjector(0, 0, 1920, 1080);
 
-            _lanCert ??= SelfSignedCertGenerator.LoadOrCreateCertificate(SelfSignedCertGenerator.GetLocalIPv4Addresses());
-            _server = new StreamingServer(config, clientPath, _lanCert, _inputInjector, _deviceRegistry, _bootstrapToken)
+            var serverCert = SelfSignedCertGenerator.LoadOrCreateCertificate(SelfSignedCertGenerator.GetLocalIPv4Addresses());
+            _server = new StreamingServer(config, clientPath, serverCert, _inputInjector, _deviceRegistry, _bootstrapToken)
             {
                 AllowRemoteInput = wantInput
             };
@@ -1316,7 +1314,6 @@ public partial class MainWindow : Window
         }
         _adbHelper?.Dispose();
         _displayManager.Dispose();
-        _lanCert?.Dispose();
 
         _shutdownComplete = true;
         Close();

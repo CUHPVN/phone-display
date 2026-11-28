@@ -67,6 +67,7 @@ public sealed class StreamingServer : IAsyncDisposable
     private readonly ConcurrentDictionary<string, AuthAttemptState> _authAttempts = new();
     private readonly InputInjector _inputInjector;
     private readonly DeviceRegistry _deviceRegistry;
+    private readonly X509Certificate2 _serverCert;
     private readonly string? _bootstrapToken;
     private volatile bool _isStopping;
 
@@ -89,6 +90,7 @@ public sealed class StreamingServer : IAsyncDisposable
     {
         _inputInjector = inputInjector;
         _deviceRegistry = deviceRegistry;
+        _serverCert = lanCert;
         _bootstrapToken = string.IsNullOrWhiteSpace(bootstrapToken) ? null : bootstrapToken.Trim();
 
         var builder = WebApplication.CreateBuilder();
@@ -695,6 +697,7 @@ public sealed class StreamingServer : IAsyncDisposable
         using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         try { await _app.StopAsync(stopCts.Token); } catch { }
         await _app.DisposeAsync();
+        _serverCert.Dispose();
     }
 
     private sealed class ClientSession : IDisposable
