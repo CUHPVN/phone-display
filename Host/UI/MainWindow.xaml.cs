@@ -367,6 +367,14 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    public void RestoreAndActivate()
+    {
+        RestoreFromTray();
+        Topmost = true;
+        Topmost = false;
+        Activate();
+    }
+
     private async Task ToggleStreamFromTrayAsync()
     {
         if (_isStreaming)
