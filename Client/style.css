@@ -210,6 +210,11 @@ h1 {
   color: #ffffff;
 }
 
+.pill-btn.host-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .pill-btn.danger {
   background: rgba(220, 38, 38, 0.35);
   color: #fecaca;

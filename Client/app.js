@@ -140,8 +140,11 @@
       kbdBtnOff: "⌨ Tắt",
       audioBtnOn: "🔊 Bật",
       audioBtnOff: "🔇 Tắt",
+      audioHostOff: "🔇 Host tắt",
       audioOn: "Âm thanh: BẬT",
       audioOff: "Âm thanh: TẮT",
+      audioLockedByHost: "Host đã tắt âm thanh hệ thống",
+      audioUnlockedByHost: "Host đã bật lại âm thanh hệ thống",
       audioOnlyTitle: "Chỉ phát âm thanh",
       audioOnlySub: "Host đang tắt truyền hình ảnh",
       inputLockedByHost: "Host đã khóa điều khiển chuột & bàn phím",
@@ -182,8 +185,11 @@
       kbdBtnOff: "⌨ Off",
       audioBtnOn: "🔊 On",
       audioBtnOff: "🔇 Off",
+      audioHostOff: "🔇 Host Off",
       audioOn: "Audio ON",
       audioOff: "Audio OFF",
+      audioLockedByHost: "Host turned system audio OFF",
+      audioUnlockedByHost: "Host turned system audio ON",
       audioOnlyTitle: "Audio Only",
       audioOnlySub: "Video stream is paused on host",
       inputLockedByHost: "Host locked remote mouse & keyboard",
@@ -201,6 +207,19 @@
 
   function t(key) {
     return (WEB_STRINGS[webLang] && WEB_STRINGS[webLang][key]) || WEB_STRINGS.en[key] || key;
+  }
+
+  function updateAudioButtonUi() {
+    if (!btnAudio) return;
+    if (!hostAudioEnabled) {
+      btnAudio.textContent = t("audioHostOff");
+      btnAudio.classList.remove("active");
+      btnAudio.classList.add("host-disabled");
+      return;
+    }
+    btnAudio.classList.remove("host-disabled");
+    btnAudio.textContent = audioEnabled ? t("audioBtnOn") : t("audioBtnOff");
+    btnAudio.classList.toggle("active", audioEnabled);
   }
 
   function applyWebLang() {
@@ -221,10 +240,7 @@
     const modeLabels = { view: t("modeView"), trackpad: t("modeTrackpad"), touch: t("modeTouch") };
     btnMode.textContent = modeLabels[inputMode] || t("modeView");
     btnKeyboard.textContent = isMobileKeyboardOpen ? t("kbdBtnOn") : t("kbdBtnOff");
-    if (btnAudio) {
-      btnAudio.textContent = audioEnabled ? t("audioBtnOn") : t("audioBtnOff");
-      btnAudio.classList.toggle("active", audioEnabled);
-    }
+    updateAudioButtonUi();
   }
 
   btnWebLang.addEventListener("click", () => {
@@ -264,6 +280,7 @@
   let inputMode = "view"; // "view" | "trackpad" | "touch"
   let isMobileKeyboardOpen = false;
   let hostVideoEnabled = true;
+  let hostAudioEnabled = true;
   let hostAllowInput = true;
   let pendingVideoFrame = null;
   let rafScheduled = false;
@@ -621,7 +638,7 @@
   }
 
   function handleAudioPacket(arrayBuffer) {
-    if (!audioEnabled || !audioCtx || !audioGain) return;
+    if (!hostAudioEnabled || !audioEnabled || !audioCtx || !audioGain) return;
     if (arrayBuffer.byteLength <= 14) return;
 
     if (audioCtx.state === "suspended") {
@@ -844,6 +861,18 @@
         waitingForKeyframe = true;
         if (decoder && decoder.state === "closed") {
           initDecoder(msg.codec || "avc1.42E028");
+        }
+      }
+
+      if (typeof msg.audioEnabled === "boolean" && msg.audioEnabled !== hostAudioEnabled) {
+        hostAudioEnabled = msg.audioEnabled;
+        updateAudioButtonUi();
+        showToast(t(hostAudioEnabled ? "audioUnlockedByHost" : "audioLockedByHost"), 2000);
+        if (!hostAudioEnabled) {
+          audioNextPlayTime = 0;
+          if (useAudioWorklet && audioWorkletNode) {
+            try { audioWorkletNode.port.postMessage({ type: "reset" }); } catch { }
+          }
         }
       }
 
@@ -1460,6 +1489,10 @@
 
   btnAudio.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (!hostAudioEnabled) {
+      showToast(t("audioLockedByHost"), 2000);
+      return;
+    }
     audioEnabled = !audioEnabled;
     if (audioEnabled) {
       initAudioContext();
@@ -1479,8 +1512,7 @@
       }
     }
 
-    btnAudio.textContent = audioEnabled ? t("audioBtnOn") : t("audioBtnOff");
-    btnAudio.classList.toggle("active", audioEnabled);
+    updateAudioButtonUi();
     sendControl({ type: "config", audioEnabled });
     showToast(audioEnabled ? t("audioOn") : t("audioOff"), 1200);
   });
