@@ -140,7 +140,7 @@ public sealed class DisplayManager : IDisposable
             return (false, monitor.Width, monitor.Height, (int)chosen.dmDisplayFrequency);
 
         chosen.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_BITSPERPEL;
-        int result = ChangeDisplaySettingsExW(monitor.DeviceName, ref chosen, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
+        int result = ChangeDisplaySettingsExW(monitor.DeviceName, ref chosen, IntPtr.Zero, CDS_TEMPORARY, IntPtr.Zero);
         if (result == DISP_CHANGE_SUCCESSFUL)
         {
             return (true, (int)chosen.dmPelsWidth, (int)chosen.dmPelsHeight, (int)chosen.dmDisplayFrequency);
@@ -149,13 +149,19 @@ public sealed class DisplayManager : IDisposable
         return (false, monitor.Width, monitor.Height, targetFps);
     }
 
+    public bool SetDisplayTopology(bool extend)
+    {
+        uint flags = SDC_APPLY | (extend ? SDC_TOPOLOGY_EXTEND : SDC_TOPOLOGY_INTERNAL);
+        return SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, flags) == 0;
+    }
+
     public void RestoreAll()
     {
         foreach (var kvp in _originalModes)
         {
             var mode = kvp.Value;
             mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_BITSPERPEL;
-            ChangeDisplaySettingsExW(kvp.Key, ref mode, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
+            ChangeDisplaySettingsExW(kvp.Key, ref mode, IntPtr.Zero, CDS_TEMPORARY, IntPtr.Zero);
         }
         _originalModes.Clear();
     }
@@ -166,8 +172,11 @@ public sealed class DisplayManager : IDisposable
     }
 
     private const int ENUM_CURRENT_SETTINGS = -1;
-    private const int CDS_UPDATEREGISTRY = 0x00000001;
+    private const int CDS_TEMPORARY = 0;
     private const int DISP_CHANGE_SUCCESSFUL = 0;
+    private const uint SDC_TOPOLOGY_INTERNAL = 0x00000001;
+    private const uint SDC_TOPOLOGY_EXTEND = 0x00000004;
+    private const uint SDC_APPLY = 0x00000080;
     private const uint DM_BITSPERPEL = 0x00040000;
     private const uint DM_PELSWIDTH = 0x00080000;
     private const uint DM_PELSHEIGHT = 0x00100000;
@@ -192,6 +201,14 @@ public sealed class DisplayManager : IDisposable
         IntPtr hwnd,
         uint dwflags,
         IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern int SetDisplayConfig(
+        uint numPathArrayElements,
+        IntPtr pathArray,
+        uint numModeInfoArrayElements,
+        IntPtr modeInfoArray,
+        uint flags);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DEVMODEW

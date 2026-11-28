@@ -287,6 +287,8 @@ public partial class MainWindow : Window
         CmbSrcWindow.Content = S("SourceTypeWindow");
         TxtTargetMonitor.Text = IsWindowSourceSelected() ? S("TargetWindow") : S("TargetMonitor");
         BtnRefreshMonitors.Content = S("Refresh");
+        BtnPcOnly.Content = S("BtnPcOnly");
+        BtnExtendDisplay.Content = S("BtnExtendDisplay");
         TxtAudioDeviceLabel.Text = S("AudioDeviceLabel");
         TxtFpsLabel.Text = S("FpsLabel");
         TxtBitrateLabel.Text = S("BitrateLabel");
@@ -614,6 +616,30 @@ public partial class MainWindow : Window
     {
         RefreshAllSources();
         ShowToast(AppStrings.Get(_lang, "ToastSourcesRefreshed"));
+    }
+
+    private async void BtnPcOnly_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_displayManager.SetDisplayTopology(extend: false))
+        {
+            ShowToast(AppStrings.Get(_lang, "ToastDisplaySwitchFailed"), isWarning: true);
+            return;
+        }
+        await Task.Delay(350);
+        RefreshAllSources();
+        ShowToast(AppStrings.Get(_lang, "ToastPcOnly"));
+    }
+
+    private async void BtnExtendDisplay_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_displayManager.SetDisplayTopology(extend: true))
+        {
+            ShowToast(AppStrings.Get(_lang, "ToastDisplaySwitchFailed"), isWarning: true);
+            return;
+        }
+        await Task.Delay(350);
+        RefreshAllSources();
+        ShowToast(AppStrings.Get(_lang, "ToastExtendDisplay"));
     }
 
     private async void BtnToggleStream_Click(object sender, RoutedEventArgs e)
@@ -1329,6 +1355,8 @@ public partial class MainWindow : Window
         CmbBitrate.IsEnabled = enabled;
         CmbEncoder.IsEnabled = enabled;
         ChkAutoRes.IsEnabled = enabled;
+        BtnPcOnly.IsEnabled = enabled;
+        BtnExtendDisplay.IsEnabled = enabled;
     }
 
     private void ShowError(string message)

@@ -454,6 +454,14 @@
                                         </StackPanel>
                                     </Grid>
 
+                                    <!-- Quick Display Topology Switch (PC Only / Extend) -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,-6,0,14">
+                                        <Button x:Name="BtnPcOnly" Content="Chỉ màn chính (Game)" Style="{StaticResource SecondaryButton}"
+                                                Height="30" FontSize="11.5" Margin="0,0,8,0" Click="BtnPcOnly_Click"/>
+                                        <Button x:Name="BtnExtendDisplay" Content="Mở rộng màn hình (Extend)" Style="{StaticResource SecondaryButton}"
+                                                Height="30" FontSize="11.5" Click="BtnExtendDisplay_Click"/>
+                                    </StackPanel>
+
                                     <!-- Audio Output Device -->
                                     <StackPanel Margin="0,0,0,14">
                                         <TextBlock x:Name="TxtAudioDeviceLabel" Text="Thiết bị âm thanh nguồn (Loa / Tai nghe)" FontSize="12" Foreground="#CBD5E1" Margin="0,0,0,6"/>
