@@ -1281,7 +1281,8 @@ public partial class MainWindow : Window
     public void ForceExitForTakeover()
     {
         _forceExit = true;
-        Close();
+        if (!_isShuttingDown && !_shutdownComplete)
+            Close();
     }
 
     private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -1316,7 +1317,7 @@ public partial class MainWindow : Window
         _displayManager.Dispose();
 
         _shutdownComplete = true;
-        Close();
+        _ = Dispatcher.BeginInvoke(Close);
     }
 
     private void SetControlsEnabled(bool enabled)
