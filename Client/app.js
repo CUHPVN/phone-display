@@ -121,6 +121,8 @@
       waitingApproval: "Đang chờ máy Host chấp nhận kết nối...",
       denied: "Host đã từ chối yêu cầu kết nối của thiết bị này",
       banned: "Thiết bị này đã bị Host chặn (Banned)",
+      kicked: "Host đã ngắt kết nối thiết bị này",
+      hostStopped: "Host đã dừng phát",
       insecureTitle: "WebCodecs cần HTTPS khi dùng qua Wi-Fi",
       insecureDesc: "Chuyển sang cổng HTTPS hoặc cắm cáp USB ADB (http://localhost:8080).",
       switchHttps: "Chuyển sang HTTPS (:8443)",
@@ -161,6 +163,8 @@
       waitingApproval: "Waiting for Host approval...",
       denied: "Host denied this connection request",
       banned: "This device has been banned by Host",
+      kicked: "Disconnected by Host",
+      hostStopped: "Host stopped streaming",
       insecureTitle: "WebCodecs requires HTTPS over Wi-Fi",
       insecureDesc: "Switch to the secure port or connect via USB ADB (http://localhost:8080).",
       switchHttps: "Switch to HTTPS (:8443)",
@@ -244,6 +248,8 @@
   let wakeLock = null;
   let isRunning = false;
   let hasConnectedOnce = false;
+  let reconnectAttempts = 0;
+  const MAX_RECONNECT_ATTEMPTS = 3;
   let waitingForKeyframe = true;
   let reconnectTimer = null;
   let pingTimer = null;
@@ -669,8 +675,27 @@
     audioNextPlayTime += audioBuffer.duration;
   }
 
+  function returnToLanding(statusMode, statusText) {
+    isRunning = false;
+    hasConnectedOnce = false;
+    reconnectAttempts = 0;
+    clearTimeout(reconnectTimer);
+    clearInterval(pingTimer);
+    btnStart.disabled = false;
+    miniPill.classList.add("hidden");
+    statsHud.classList.add("hidden");
+    audioOnlyBanner?.classList.add("hidden");
+    landingOverlay.classList.remove("hidden");
+    if (document.fullscreenElement) {
+      try { document.exitFullscreen().catch(() => { }); } catch { }
+    }
+    setPairStatus(statusMode, statusText);
+    if (statusText) showToast(statusText, 3500);
+  }
+
   async function onAuthenticated() {
     hasConnectedOnce = true;
+    reconnectAttempts = 0;
     setPairStatus(null);
     btnStart.disabled = false;
     landingOverlay.classList.add("hidden");
@@ -751,27 +776,28 @@
       }
       if (!isRunning) return;
 
-      if (ev.code === 4001 || ev.code === 4003 || ev.code === 4029) {
-        isRunning = false;
-        btnStart.disabled = false;
-        miniPill.classList.add("hidden");
-        statsHud.classList.add("hidden");
-        audioOnlyBanner?.classList.add("hidden");
-        landingOverlay.classList.remove("hidden");
-        if (document.fullscreenElement) {
-          try { document.exitFullscreen().catch(() => { }); } catch { }
-        }
-        const msgKey = ev.code === 4029 ? "rateLimited" : ev.code === 4003 ? "banned" : "denied";
-        setPairStatus("error", t(msgKey));
-        showToast(t(msgKey), 4000);
+      if (ev.code === 4000 || ev.code === 4001 || ev.code === 4002 || ev.code === 4003 || ev.code === 4029) {
+        const msgKey = ev.code === 4029 ? "rateLimited"
+          : ev.code === 4003 ? "banned"
+          : ev.code === 4002 ? "kicked"
+          : ev.code === 4000 ? "hostStopped"
+          : "denied";
+        returnToLanding("error", t(msgKey));
         return;
       }
 
-      if (ev.code === 1006 && !hasConnectedOnce) {
-        showToast(t("rejected"), 3500);
-      } else {
-        showToast(t("reconnecting"), 0);
+      if (!hasConnectedOnce) {
+        returnToLanding("error", t("rejected"));
+        return;
       }
+
+      reconnectAttempts++;
+      if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
+        returnToLanding("error", t("rejected"));
+        return;
+      }
+
+      showToast(t("reconnecting"), 0);
       reconnectTimer = setTimeout(connectWebSocket, 1200);
     };
 
@@ -787,14 +813,9 @@
     if (msg.type === "pair_status") {
       if (msg.status === "pending") {
         setPairStatus("pending", t("waitingApproval"));
-      } else if (msg.status === "denied") {
-        isRunning = false;
-        btnStart.disabled = false;
-        setPairStatus("error", t("denied"));
-      } else if (msg.status === "banned") {
-        isRunning = false;
-        btnStart.disabled = false;
-        setPairStatus("error", t("banned"));
+      } else if (msg.status === "denied" || msg.status === "banned" || msg.status === "kicked" || msg.status === "stopped") {
+        const key = msg.status === "stopped" ? "hostStopped" : msg.status;
+        returnToLanding("error", t(key));
       }
       return;
     }

@@ -174,8 +174,7 @@ public sealed class StreamingServer : IAsyncDisposable
             if (string.Equals(kvp.Value.DeviceId, deviceId, StringComparison.Ordinal) &&
                 _clients.TryRemove(kvp.Key, out var removed))
             {
-                removed.Complete();
-                removed.AbortSocket();
+                DisconnectSessionWithReason(removed, "kicked", 4002, "Kicked by host");
             }
         }
         OnDevicesChanged?.Invoke();
@@ -184,7 +183,14 @@ public sealed class StreamingServer : IAsyncDisposable
     public void RevokeDevice(string deviceId)
     {
         _deviceRegistry.Revoke(deviceId);
-        KickDevice(deviceId);
+        foreach (var kvp in _clients)
+        {
+            if (string.Equals(kvp.Value.DeviceId, deviceId, StringComparison.Ordinal) &&
+                _clients.TryRemove(kvp.Key, out var removed))
+            {
+                DisconnectSessionWithReason(removed, "kicked", 4002, "Access revoked");
+            }
+        }
         if (_pending.TryRemove(deviceId, out var pending))
             pending.Decision.TrySetResult(PendingResolution.Deny);
         OnDevicesChanged?.Invoke();
@@ -198,14 +204,30 @@ public sealed class StreamingServer : IAsyncDisposable
             if (string.Equals(kvp.Value.DeviceId, deviceId, StringComparison.Ordinal) &&
                 _clients.TryRemove(kvp.Key, out var removed))
             {
-                removed.EnqueueText("{\"type\":\"pair_status\",\"status\":\"banned\"}");
-                removed.Complete();
-                removed.AbortSocket();
+                DisconnectSessionWithReason(removed, "banned", 4003, "Banned by host");
             }
         }
         if (_pending.TryRemove(deviceId, out var pending))
             pending.Decision.TrySetResult(PendingResolution.Ban);
         OnDevicesChanged?.Invoke();
+    }
+
+    private static void DisconnectSessionWithReason(ClientSession session, string status, int closeCode, string reason)
+    {
+        session.Complete();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await SendTextSafeAsync(session.Socket, $"{{\"type\":\"pair_status\",\"status\":\"{status}\"}}");
+                await CloseSafeAsync(session.Socket, closeCode, reason);
+            }
+            catch { }
+            finally
+            {
+                session.AbortSocket();
+            }
+        });
     }
 
     public void UnbanDevice(string deviceId)
@@ -408,12 +430,15 @@ public sealed class StreamingServer : IAsyncDisposable
         }
     }
 
-    private static async Task CloseSafeAsync(WebSocket ws, int closeCode, string reason)
+    private static async Task CloseSafeAsync(WebSocket ws, int closeCode, string reason, int timeoutMs = 600)
     {
         try
         {
             if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
-                await ws.CloseAsync((WebSocketCloseStatus)closeCode, reason, CancellationToken.None);
+            {
+                using var cts = new CancellationTokenSource(timeoutMs);
+                await ws.CloseAsync((WebSocketCloseStatus)closeCode, reason, cts.Token);
+            }
         }
         catch { }
     }
@@ -654,10 +679,18 @@ public sealed class StreamingServer : IAsyncDisposable
 
         foreach (var kvp in _clients)
         {
-            kvp.Value.Complete();
-            kvp.Value.AbortSocket();
+            if (_clients.TryRemove(kvp.Key, out var removed))
+            {
+                removed.Complete();
+                try
+                {
+                    await SendTextSafeAsync(removed.Socket, "{\"type\":\"pair_status\",\"status\":\"stopped\"}");
+                    await CloseSafeAsync(removed.Socket, 4000, "Host stopped");
+                }
+                catch { }
+                removed.AbortSocket();
+            }
         }
-        _clients.Clear();
 
         using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         try { await _app.StopAsync(stopCts.Token); } catch { }
