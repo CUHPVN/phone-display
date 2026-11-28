@@ -9,58 +9,77 @@ namespace PhoneDisplay.Host.Network;
 
 public static class SelfSignedCertGenerator
 {
+    private static NetworkInterface[] SafeGetAllNetworkInterfaces()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces();
+        }
+        catch
+        {
+            return Array.Empty<NetworkInterface>();
+        }
+    }
+
     public static List<IPAddress> GetLocalIPv4Addresses()
     {
         var candidates = new List<(IPAddress Ip, int Priority)>();
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var ni in SafeGetAllNetworkInterfaces())
         {
-            if (ni.OperationalStatus != OperationalStatus.Up)
-                continue;
-            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                continue;
-
-            string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
-            bool isVirtual = nameDesc.Contains("radmin") ||
-                             nameDesc.Contains("vpn") ||
-                             nameDesc.Contains("hamachi") ||
-                             nameDesc.Contains("tailscale") ||
-                             nameDesc.Contains("zerotier") ||
-                             nameDesc.Contains("virtual") ||
-                             nameDesc.Contains("vmware") ||
-                             nameDesc.Contains("vbox") ||
-                             nameDesc.Contains("vethernet") ||
-                             nameDesc.Contains("wsl") ||
-                             nameDesc.Contains("hyper-v") ||
-                             nameDesc.Contains("bluetooth");
-
-            foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+            try
             {
-                if (unicast.Address.AddressFamily != AddressFamily.InterNetwork ||
-                    IPAddress.IsLoopback(unicast.Address))
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                    continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
                     continue;
 
-                byte[] b = unicast.Address.GetAddressBytes();
-                bool isLinkLocal = b[0] == 169 && b[1] == 254;
-                bool isPrivateLan = (b[0] == 192 && b[1] == 168) ||
-                                    b[0] == 10 ||
-                                    (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+                string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
+                bool isVirtual = nameDesc.Contains("radmin") ||
+                                 nameDesc.Contains("vpn") ||
+                                 nameDesc.Contains("hamachi") ||
+                                 nameDesc.Contains("tailscale") ||
+                                 nameDesc.Contains("zerotier") ||
+                                 nameDesc.Contains("virtual") ||
+                                 nameDesc.Contains("vmware") ||
+                                 nameDesc.Contains("vbox") ||
+                                 nameDesc.Contains("vethernet") ||
+                                 nameDesc.Contains("wsl") ||
+                                 nameDesc.Contains("hyper-v") ||
+                                 nameDesc.Contains("bluetooth");
 
-                int priority = 100;
-                if (!isVirtual && !isLinkLocal)
+                foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
                 {
-                    priority = ni.NetworkInterfaceType switch
+                    if (unicast.Address.AddressFamily != AddressFamily.InterNetwork ||
+                        IPAddress.IsLoopback(unicast.Address))
+                        continue;
+
+                    byte[] b = unicast.Address.GetAddressBytes();
+                    bool isLinkLocal = b[0] == 169 && b[1] == 254;
+                    bool isPrivateLan = (b[0] == 192 && b[1] == 168) ||
+                                        b[0] == 10 ||
+                                        (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+
+                    int priority = 100;
+                    if (!isVirtual && !isLinkLocal)
                     {
-                        NetworkInterfaceType.Wireless80211 => isPrivateLan ? 1 : 4,
-                        NetworkInterfaceType.Ethernet => isPrivateLan ? 2 : 5,
-                        _ => isPrivateLan ? 3 : 6
-                    };
-                }
-                else if (isVirtual)
-                {
-                    priority = 50;
-                }
+                        priority = ni.NetworkInterfaceType switch
+                        {
+                            NetworkInterfaceType.Wireless80211 => isPrivateLan ? 1 : 4,
+                            NetworkInterfaceType.Ethernet => isPrivateLan ? 2 : 5,
+                            _ => isPrivateLan ? 3 : 6
+                        };
+                    }
+                    else if (isVirtual)
+                    {
+                        priority = 50;
+                    }
 
-                candidates.Add((unicast.Address, priority));
+                    candidates.Add((unicast.Address, priority));
+                }
+            }
+            catch
+            {
+                // Ignore transient adapter errors during enumeration
             }
         }
 
@@ -73,29 +92,36 @@ public static class SelfSignedCertGenerator
 
     public static IPAddress? GetUsbTetheringIPv4Address()
     {
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var ni in SafeGetAllNetworkInterfaces())
         {
-            if (ni.OperationalStatus != OperationalStatus.Up)
-                continue;
-            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                continue;
-
-            string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
-            bool isUsbNet = nameDesc.Contains("rndis") ||
-                            nameDesc.Contains("remote ndis") ||
-                            nameDesc.Contains("usb") ||
-                            nameDesc.Contains("tethering") ||
-                            nameDesc.Contains("android");
-
-            foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+            try
             {
-                if (unicast.Address.AddressFamily != AddressFamily.InterNetwork ||
-                    IPAddress.IsLoopback(unicast.Address))
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                    continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
                     continue;
 
-                byte[] b = unicast.Address.GetAddressBytes();
-                if (isUsbNet || (b[0] == 192 && b[1] == 168 && b[2] == 42))
-                    return unicast.Address;
+                string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
+                bool isUsbNet = nameDesc.Contains("rndis") ||
+                                nameDesc.Contains("remote ndis") ||
+                                nameDesc.Contains("usb") ||
+                                nameDesc.Contains("tethering") ||
+                                nameDesc.Contains("android");
+
+                foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (unicast.Address.AddressFamily != AddressFamily.InterNetwork ||
+                        IPAddress.IsLoopback(unicast.Address))
+                        continue;
+
+                    byte[] b = unicast.Address.GetAddressBytes();
+                    if (isUsbNet || (b[0] == 192 && b[1] == 168 && b[2] == 42))
+                        return unicast.Address;
+                }
+            }
+            catch
+            {
+                // Ignore transient adapter errors during enumeration
             }
         }
         return null;
@@ -103,27 +129,34 @@ public static class SelfSignedCertGenerator
 
     public static IPAddress? GetRadminOrVpnIPv4Address()
     {
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var ni in SafeGetAllNetworkInterfaces())
         {
-            if (ni.OperationalStatus != OperationalStatus.Up)
-                continue;
-            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                continue;
-
-            string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
-            bool isRemoteVpn = nameDesc.Contains("radmin") ||
-                               nameDesc.Contains("tailscale") ||
-                               nameDesc.Contains("zerotier") ||
-                               nameDesc.Contains("hamachi");
-            if (!isRemoteVpn) continue;
-
-            foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+            try
             {
-                if (unicast.Address.AddressFamily == AddressFamily.InterNetwork &&
-                    !IPAddress.IsLoopback(unicast.Address))
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                    continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                    continue;
+
+                string nameDesc = $"{ni.Name} {ni.Description}".ToLowerInvariant();
+                bool isRemoteVpn = nameDesc.Contains("radmin") ||
+                                   nameDesc.Contains("tailscale") ||
+                                   nameDesc.Contains("zerotier") ||
+                                   nameDesc.Contains("hamachi");
+                if (!isRemoteVpn) continue;
+
+                foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
                 {
-                    return unicast.Address;
+                    if (unicast.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        !IPAddress.IsLoopback(unicast.Address))
+                    {
+                        return unicast.Address;
+                    }
                 }
+            }
+            catch
+            {
+                // Ignore transient adapter errors during enumeration
             }
         }
         return null;

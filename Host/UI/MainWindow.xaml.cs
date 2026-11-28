@@ -1216,33 +1216,36 @@ public partial class MainWindow : Window
     private void UiTimer_Tick(object? sender, EventArgs e)
     {
         _networkCheckTicks++;
-        var usbIp = SelfSignedCertGenerator.GetUsbTetheringIPv4Address();
-        string targetUsbUrl;
-        if (usbIp is not null)
+        if (_networkCheckTicks % 8 == 1)
         {
-            TxtUsbStatus.Text = AppStrings.Get(_lang, "UsbTetheringReady");
-            targetUsbUrl = $"https://{usbIp}:{_httpsPort}";
-        }
-        else
-        {
-            targetUsbUrl = $"http://localhost:{_httpPort}";
-            if (_adbHelper is not null)
-                TxtUsbStatus.Text = _adbHelper.StatusSummary;
-        }
-
-        if (TxtUsbUrl.Text != targetUsbUrl)
-        {
-            TxtUsbUrl.Text = targetUsbUrl;
-            ImgUsbQrCode.Source = GenerateQrBitmap(targetUsbUrl);
-        }
-
-        if (!_isStreaming && _networkCheckTicks % 8 == 0)
-        {
-            var lanIps = SelfSignedCertGenerator.GetLocalIPv4Addresses();
-            string sig = string.Join(",", lanIps.Select(ip => ip.ToString()).OrderBy(s => s));
-            if (sig != _lastIpSignature)
+            var usbIp = SelfSignedCertGenerator.GetUsbTetheringIPv4Address();
+            string targetUsbUrl;
+            if (usbIp is not null)
             {
-                InitializeNetworkPreview();
+                TxtUsbStatus.Text = AppStrings.Get(_lang, "UsbTetheringReady");
+                targetUsbUrl = $"https://{usbIp}:{_httpsPort}";
+            }
+            else
+            {
+                targetUsbUrl = $"http://localhost:{_httpPort}";
+                if (_adbHelper is not null)
+                    TxtUsbStatus.Text = _adbHelper.StatusSummary;
+            }
+
+            if (TxtUsbUrl.Text != targetUsbUrl)
+            {
+                TxtUsbUrl.Text = targetUsbUrl;
+                ImgUsbQrCode.Source = GenerateQrBitmap(targetUsbUrl);
+            }
+
+            if (!_isStreaming)
+            {
+                var lanIps = SelfSignedCertGenerator.GetLocalIPv4Addresses();
+                string sig = string.Join(",", lanIps.Select(ip => ip.ToString()).OrderBy(s => s));
+                if (sig != _lastIpSignature)
+                {
+                    InitializeNetworkPreview();
+                }
             }
         }
 
