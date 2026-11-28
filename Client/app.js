@@ -36,6 +36,7 @@
   const txtHint2 = document.getElementById("txt-hint-2");
   const txtHint3 = document.getElementById("txt-hint-3");
   const audioOnlyBanner = document.getElementById("audio-only-banner");
+  const audioOnlyIcon = document.getElementById("audio-only-icon");
   const txtAudioOnlyTitle = document.getElementById("txt-audio-only-title");
   const txtAudioOnlySub = document.getElementById("txt-audio-only-sub");
   const inputDeviceName = document.getElementById("input-device-name");
@@ -147,6 +148,8 @@
       audioUnlockedByHost: "Host đã bật lại âm thanh hệ thống",
       audioOnlyTitle: "Chỉ phát âm thanh",
       audioOnlySub: "Host đang tắt truyền hình ảnh",
+      bothOffTitle: "Host đang tạm dừng phát",
+      bothOffSub: "Host đã tắt cả hình ảnh và âm thanh",
       inputLockedByHost: "Host đã khóa điều khiển chuột & bàn phím",
       inputUnlockedByHost: "Host đã mở lại điều khiển chuột & bàn phím",
       modeView: "Chỉ xem",
@@ -192,6 +195,8 @@
       audioUnlockedByHost: "Host turned system audio ON",
       audioOnlyTitle: "Audio Only",
       audioOnlySub: "Video stream is paused on host",
+      bothOffTitle: "Stream Paused on Host",
+      bothOffSub: "Both video and audio are turned off on host",
       inputLockedByHost: "Host locked remote mouse & keyboard",
       inputUnlockedByHost: "Host unlocked remote mouse & keyboard",
       modeView: "View Only",
@@ -222,6 +227,24 @@
     btnAudio.classList.toggle("active", audioEnabled);
   }
 
+  function updateCenterOverlayUi() {
+    if (!audioOnlyBanner) return;
+    if (hostVideoEnabled) {
+      audioOnlyBanner.classList.add("hidden");
+      return;
+    }
+    if (hostAudioEnabled) {
+      if (audioOnlyIcon) audioOnlyIcon.textContent = "🔊";
+      if (txtAudioOnlyTitle) txtAudioOnlyTitle.textContent = t("audioOnlyTitle");
+      if (txtAudioOnlySub) txtAudioOnlySub.textContent = t("audioOnlySub");
+    } else {
+      if (audioOnlyIcon) audioOnlyIcon.textContent = "⏸";
+      if (txtAudioOnlyTitle) txtAudioOnlyTitle.textContent = t("bothOffTitle");
+      if (txtAudioOnlySub) txtAudioOnlySub.textContent = t("bothOffSub");
+    }
+    audioOnlyBanner.classList.remove("hidden");
+  }
+
   function applyWebLang() {
     txtWebSubtitle.textContent = t("subtitle");
     btnStart.textContent = t("start");
@@ -234,8 +257,7 @@
     txtHint2.textContent = t("hint2");
     txtHint3.textContent = t("hint3");
     btnWebLang.textContent = webLang === "vi" ? "VI" : "EN";
-    if (txtAudioOnlyTitle) txtAudioOnlyTitle.textContent = t("audioOnlyTitle");
-    if (txtAudioOnlySub) txtAudioOnlySub.textContent = t("audioOnlySub");
+    updateCenterOverlayUi();
 
     const modeLabels = { view: t("modeView"), trackpad: t("modeTrackpad"), touch: t("modeTouch") };
     btnMode.textContent = modeLabels[inputMode] || t("modeView");
@@ -846,23 +868,6 @@
       videoWidth = msg.width || videoWidth;
       videoHeight = msg.height || videoHeight;
       activeEncoderName = msg.encoder || "--";
-      statRes.textContent = msg.videoEnabled === false ? "Audio" : `${videoWidth}x${videoHeight}`;
-      statEncName.textContent = activeEncoderName;
-      computeDrawRect();
-
-      if (msg.videoEnabled === false) {
-        hostVideoEnabled = false;
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        audioOnlyBanner?.classList.remove("hidden");
-      } else {
-        hostVideoEnabled = true;
-        audioOnlyBanner?.classList.add("hidden");
-        waitingForKeyframe = true;
-        if (decoder && decoder.state === "closed") {
-          initDecoder(msg.codec || "avc1.42E028");
-        }
-      }
 
       if (typeof msg.audioEnabled === "boolean" && msg.audioEnabled !== hostAudioEnabled) {
         hostAudioEnabled = msg.audioEnabled;
@@ -875,6 +880,24 @@
           }
         }
       }
+
+      if (msg.videoEnabled === false) {
+        hostVideoEnabled = false;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        statRes.textContent = hostAudioEnabled ? "Audio" : "Paused";
+      } else {
+        hostVideoEnabled = true;
+        statRes.textContent = `${videoWidth}x${videoHeight}`;
+        waitingForKeyframe = true;
+        if (decoder && decoder.state === "closed") {
+          initDecoder(msg.codec || "avc1.42E028");
+        }
+      }
+
+      statEncName.textContent = activeEncoderName;
+      computeDrawRect();
+      updateCenterOverlayUi();
 
       if (typeof msg.allowInput === "boolean" && msg.allowInput !== hostAllowInput) {
         hostAllowInput = msg.allowInput;
